@@ -1,0 +1,21 @@
+{
+  "_comment": "Magpie providers.json 结构示意（占位符）。key/登录态永不分享；实际配置用界面完成。",
+  "providers": [
+    {
+      "id": "<PROVIDER_ID>",
+      "name": "<DISPLAY_NAME>",
+      "preset": "<PRESET_NAME>",
+      "key": "<API_KEY_OR_EMPTY_FOR_LOGIN_PROVIDERS>",
+      "models": ["<FREE_MODEL_ID>"]
+    }
+  ],
+  "groups": [
+    {
+      "id": "free-worker",
+      "name": "Free worker pool",
+      "members": ["<PROVIDER_ID>/<FREE_MODEL_ID>", "<PROVIDER_ID_2>/<FREE_MODEL_ID_2>"],
+      "routing": "<ROTATE_OR_FAILOVER_PER_UI>",
+      "sink": "<MOST_STABLE_FREE_MEMBER>"
+    }
+  ]
+}
