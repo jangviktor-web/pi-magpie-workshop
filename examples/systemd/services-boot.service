@@ -1,0 +1,13 @@
+[Unit]
+Description=Start Pi/Magpie/OpenCode + tunnel on boot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# 开机网络可能还没就绪：保活脚本本身会探活+拉起，这里多跑几轮兜底
+ExecStart=/bin/bash -c 'for i in 1 2 3 4 5 6; do /bin/bash /home/<USER>/scripts/ensure-services.sh; sleep 30; done'
+
+[Install]
+WantedBy=default.target
