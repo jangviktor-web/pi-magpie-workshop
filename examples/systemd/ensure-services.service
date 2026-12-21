@@ -1,0 +1,8 @@
+[Unit]
+Description=Ensure Pi/Magpie/OpenCode + tunnel are alive (zero-token keepalive)
+After=network-online.target
+
+[Service]
+Type=oneshot
+# 把路径换成你的；脚本和日志放持久目录，机器重置后 restore 时能找回
+ExecStart=/bin/bash /home/<USER>/scripts/ensure-services.sh
