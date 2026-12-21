@@ -1,0 +1,50 @@
+// Cloudflare Worker 反代模板：固定域名 -> 随机隧道后端
+// 用法：Workers 新建 -> 粘贴本代码 -> 设置变量/Secret -> 绑定自定义域名
+//   BACKEND_URL      (Secret) 后端隧道地址，如 https://<随机地址>，不要带尾部路径
+//   BASIC_AUTH_USER  (Secret, 可选) 边缘 Basic Auth 用户名
+//   BASIC_AUTH_PASS  (Secret, 可选) 边缘 Basic Auth 密码
+// 后端随机地址变了，只改 BACKEND_URL，不用改代码。
+export default {
+  async fetch(request, env) {
+    if (!env.BACKEND_URL) {
+      return new Response("BACKEND_URL not set", { status: 500 });
+    }
+
+    // 可选边缘鉴权：陌生人连后端登录页都看不到
+    if (env.BASIC_AUTH_USER && env.BASIC_AUTH_PASS) {
+      const expected =
+        "Basic " + btoa(`${env.BASIC_AUTH_USER}:${env.BASIC_AUTH_PASS}`);
+      if (request.headers.get("Authorization") !== expected) {
+        return new Response("Unauthorized", {
+          status: 401,
+          headers: { "WWW-Authenticate": 'Basic realm="private"' },
+        });
+      }
+    }
+
+    const backend = new URL(env.BACKEND_URL);
+    const url = new URL(request.url);
+    url.protocol = backend.protocol;
+    url.hostname = backend.hostname;
+    url.port = backend.port;
+
+    const headers = new Headers(request.headers);
+    headers.set("Host", backend.hostname);
+    // 部分服务校验 Origin，登录 POST 会被跨域拦截：改写成后端地址
+    if (headers.has("Origin")) headers.set("Origin", backend.origin);
+    if (headers.has("Referer")) {
+      const ref = new URL(headers.get("Referer"));
+      ref.protocol = backend.protocol;
+      ref.hostname = backend.hostname;
+      ref.port = backend.port;
+      headers.set("Referer", ref.toString());
+    }
+
+    return fetch(url.toString(), {
+      method: request.method,
+      headers,
+      body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
+      redirect: "manual",
+    });
+  },
+};
