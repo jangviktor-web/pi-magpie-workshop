@@ -1,0 +1,10 @@
+{
+  "_comment": "Magpie settings.json 字段示意（占位符）。优先用界面改，不要直接覆盖你的文件；手改前退出 Magpie 并备份。",
+  "lang": "zh",
+  "theme": "auto",
+  "lan": false,
+  "lanKey": "<ONLY_IF_LAN_ON_SET_STRONG_KEY>",
+  "updateEvery": 3600,
+  "pluginCheckins": { "<PLUGIN_ID>": true },
+  "sessionReads": { "asked": true, "all": false }
+}
