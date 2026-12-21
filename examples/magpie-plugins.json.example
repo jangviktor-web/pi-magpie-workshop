@@ -1,0 +1,7 @@
+{
+  "_comment": "Magpie plugins.json 结构示意。spec 是来源，options 是插件自己的配置（可能含账号信息，分享前删除）。",
+  "plugins": [
+    { "spec": "@magpie-community/opencode-workbuddy-auth", "autoUpdate": true, "options": {} },
+    { "spec": "github:<AUTHOR>/<REPO>", "options": {} }
+  ]
+}
