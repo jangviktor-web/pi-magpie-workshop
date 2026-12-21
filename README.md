@@ -1,16 +1,22 @@
-# 🛠️ Pi Magpie Workshop
+<p align="center"><img src="assets/icon.webp" width="160" alt="Pi Magpie Workshop 图标"></p>
 
-> Let the free Pi model do the grunt work — news, novels, TTS, copy, rough code — while a strong model only reviews.
+<h1 align="center">Pi Magpie Workshop</h1>
 
-**免费模型 Pi 干粗活，强模型当老板娘只审核交付，省付费词元。**
+<p align="center"><b>免费模型 Pi 干粗活，强模型当老板娘只审核交付，省付费词元。</b></p>
+<p align="center"><i>Let the free Pi model do the grunt work — news, novels, TTS, copy, rough code — while a strong model only reviews.</i></p>
 
-![Release](https://img.shields.io/github/v/release/jangviktor-web/pi-magpie-workshop) ![Stars](https://img.shields.io/github/stars/jangviktor-web/pi-magpie-workshop)
+<p align="center">
+  <img src="https://img.shields.io/github/v/release/jangviktor-web/pi-magpie-workshop" alt="Release">
+  <img src="https://img.shields.io/github/stars/jangviktor-web/pi-magpie-workshop" alt="Stars">
+  <img src="https://img.shields.io/badge/cost-free-brightgreen" alt="Free">
+  <img src="https://img.shields.io/badge/no--card-required-blue" alt="No card">
+</p>
 
 这是一套可复刻的「免费模型打工流水线」：把资讯抓取、小说生成、声音合成（TTS）、文案初稿、链接初筛、代码粗活这类量大、对智能要求不高的活，交给 Pi agent 经 Magpie 免费网关调用免费模型去做；强模型（主 agent）只负责分诊、审核、定稿交付。从安装 Pi、配置 Magpie、开隧道保活，到日常调用与排障，小白照本仓库文档一步步就能搭出同款。
 
-- 不是成品 SaaS，是一套工作坊模板 + 操作手册
-- 全部走免费通道：不绑卡、不充值
-- 每一步都有验证命令，不过不往下走
+| ✅ 免费通道 | ✅ 小白可复刻 | ✅ 每步可验证 |
+|---|---|---|
+| 不绑卡、不充值 | 工作坊模板 + 操作手册 | 不过不往下走 |
 
 ## 为什么这样分工
 
@@ -25,33 +31,6 @@
 ## 架构
 
 ![免费模型打工流水线流程图](assets/flowchart.svg)
-
-```
-                        用户
-                         │ 任务
-                         ▼
-              ┌────────────────────┐
-              │ 强模型（老板娘）     │
-              │ 分诊 · 审核 · 交付   │
-              └──────┬─────────────┘
-                     │ 粗活下发
-                     ▼
-              ┌────────────────────┐
-              │ Pi agent（打工人）   │
-              │ 抓取/写作/合成/整理  │
-              └──────┬─────────────┘
-                     │ OpenAI 兼容接口
-                     ▼
-              ┌────────────────────┐
-              │ Magpie 免费网关     │  本地 127.0.0.1:3425（API）
-              │ 免费账号聚合 · 轮换  │  本地 127.0.0.1:3426（网页）
-              └──────┬─────────────┘
-                     ▼
-                 免费模型池
-
-  可选：隧道（opentunnel 默认 / Cloudflare 可选）→ 手机远程访问
-  可选：保活脚本 + 定时器 → 服务掉线静默自修
-```
 
 组件说明：
 
