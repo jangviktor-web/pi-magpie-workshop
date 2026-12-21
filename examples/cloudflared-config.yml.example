@@ -1,0 +1,15 @@
+# ~/.cloudflared/config.yml 模板（Named Tunnel 固定域名）
+# 用法：cloudflared tunnel create <名字> 后，把 UUID 和端口换成你的，
+# 再逐个 cloudflared tunnel route dns <名字> <子域名>，最后 cloudflared tunnel run <名字>
+tunnel: <TUNNEL_UUID>
+credentials-file: /home/<USER>/.cloudflared/<TUNNEL_UUID>.json
+
+ingress:
+  - hostname: pi.example.com
+    service: http://127.0.0.1:<PI_WEB_PORT>
+  - hostname: magpie.example.com
+    service: http://127.0.0.1:3426
+  - hostname: opencode.example.com
+    service: http://127.0.0.1:<OPENCODE_PORT>
+  # 兜底必须有：没匹配到的域名返回 404
+  - service: http_status:404
