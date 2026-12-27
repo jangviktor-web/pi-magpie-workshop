@@ -105,6 +105,32 @@ Plugins → Discover → Gateway middleware 里找，
 用量分析看板等侧边栏页面，如 `magpie plugin add magpie-insights`。
 只看数据、不影响调用，按喜好装。
 
+### 3.4 ima 与 freepi 插件（复用已有登录态）
+
+Magpie 也能装 **ima**（腾讯 ima 免费模型）与 **freepi** 社区插件：
+它们不重新走注册，而是**复用你浏览器里已有的登录态**（把已登录的
+cookie / token 字段填进插件配置），登录后模型同样进网关目录。
+
+```bash
+magpie plugin add ima          # 示例名，实际 spec 以插件页 Discover 为准
+magpie plugin add freepi
+# 或 Plugins → Discover → 搜索 ima / freepi → Install
+```
+
+ima 排障坑（实测踩过）：
+
+- **cookie 字段不全会报「模型失效」/ 1411 类错误**——缺一个字段就整条通道废掉，
+  且报错不像鉴权失败，容易误判成模型下线。
+- 需要补全的字段名（**只填字段名对应的值，本文不写任何真实值**）：
+  `PLATFORM`、`CLIENT-TYPE`、`WEB-VERSION`、`IMA-GUID`、`IMA-UID`、
+  `IMA-TOKEN`、`IMA-REFRESH-TOKEN`、`UID-TYPE`、`TOKEN-TYPE`。
+  从浏览器同一登录态里整组复制，别只抄 `IMA-TOKEN` 一个。
+- **插件 QR 登录页可能只监听内网地址**（`127.0.0.1` / `192.168.x.x`），
+  远程机器上打不开二维码页面属正常；此时不要折腾端口映射，
+  **改用已有登录态注入**（照上一条把字段填全）更快。
+- 登录态字段属于凭据：只进本机 Magpie 配置目录（权限 600），
+  不进仓库、不发聊天、不贴截图。
+
 ## 4. 登录免费账号
 
 1. 先在浏览器注册/登录对应服务免费账号（不绑卡的优先；
@@ -137,6 +163,49 @@ curl -s http://127.0.0.1:3425/v1/models \
 - 在 Magpie 的 Agents 页可以给每个 agent 指定默认模型；
   Pi 侧也可以在 models.json/settings.json 里定（见 SKILL.md 第三节）。
 
+> **⚠️ 模型命名空间会变**：插件模型 id 会随插件升级、目录刷新而变化
+> （前缀、模型名、`-free` 后缀都可能换）。**改路由组/改配置前先跑一次
+> `magpie models`（或重新拉 `/v1/models`）核对当前 id**，
+> 不要把旧 id 写死进 models.json、路由组或脚本——写死了会表现为
+> 「模型突然消失 / 找不到模型」，而不是明确的报错。
+
+### 5.1 默认走路由组（如 `group/never-stuck`）
+
+Pi 默认不要绑死单个模型，而是指向**路由组**（形如 `group/never-stuck`）：
+组内按**实测速度排序**做优先级，前一个限流/超时/报错自动故障转移到下一个。
+好处是某个免费通道 429 或掉线时 Pi 侧无感知，定时任务不会半夜全灭。
+
+2026-12-26 网关短提示 PONG 实测（同机、同 prompt、只问 PONG）：
+
+| 通道 | 耗时 | 备注 |
+|---|---|---|
+| Numes | 2.0s | 最快 |
+| freepi | 2.5s | |
+| WorkBuddy | 2.6s | |
+| InferDex Glimmer | 3.3s | |
+| InferDex Eco | 4.0s | |
+| ima DeepSeek | 4.8s | |
+| 100milionseek | 5.0s | |
+| ima Hy4 | 5.6s | |
+| ima GLM | 58s 空返回 | 慢且无内容，别放前面 |
+| Zen / OpenRouter | 429 | 排最后兜底 |
+
+**注意**：以上是 **2026-12-26 实测**，通道速度与免费额度都会变，
+**不是永久排名**。照同样方法自己测一遍再定顺序：
+
+```bash
+for m in YOUR_MODEL_ID_1 YOUR_MODEL_ID_2; do
+  s=$(date +%s.%N)
+  out=$(timeout 90 curl -s http://127.0.0.1:3425/v1/chat/completions \
+    -H "Authorization: Bearer YOUR_MAGPIE_KEY" -H 'Content-Type: application/json' \
+    -d "{\"model\":\"$m\",\"messages\":[{\"role\":\"user\",\"content\":\"只回 PONG\"}],\"max_tokens\":8}")
+  e=$(date +%s.%N)
+  echo "$m $(echo "$e - $s" | bc)s $(echo "$out" | head -c 80)"
+done
+```
+
+耗时明显偏长或返回空的通道直接踢出前排，429 的留作最后兜底（sink）。
+
 ## 6. 接入 Pi
 
 Pi 配置 `~/.pi/agent/models.json` 加 provider（完整模板见
@@ -165,6 +234,26 @@ timeout 120 pi -p --no-session --provider magpie \
 # 回 PONG = 全链路通（账号→插件→网关→Pi）
 ```
 
+### 6.1 Pi 共享技能目录
+
+Pi 的 skills 目录**可以指向主 agent 的技能目录**，不用复制两份：
+两边读同一批 SKILL.md，改一次两边都生效。
+
+```bash
+# 示例：软链接到主 agent 的技能目录
+ln -sfn /path/to/main-agent/skills ~/.pi/agent/skills
+# 或直接在 Pi 的配置里把 skills 路径指过去（按你版本字段名）
+```
+
+纪律：
+
+- **凭据不进技能目录**。技能的 key / cookie / token 放本机配置文件
+  （如 `~/.pi/agent/auth.json`、`~/.config/magpie/logins.json`），
+  文件权限 `chmod 600`。
+- 技能目录只放 SKILL.md、脚本、模板占位符（`YOUR_API_KEY` 这类）；
+  **绝不进仓库、不进 git、不打包分享**。
+- 共享前确认目标目录里没有混进 `.env`、`*.log` 之类含密钥的残留文件。
+
 ## 7. 保活（长期跑定时任务必做）
 
 Magpie 挂了 Pi 就全线停工，做三层：
@@ -192,6 +281,8 @@ Magpie 挂了 Pi 就全线停工，做三层：
 | Web UI 打不开 | 网关口与 Web 口冲突，改成两个不同端口再重启 |
 | Pi 超时挂死 | 调用加 `timeout` 且 stdin `</dev/null`；先探活网关再怪 Pi |
 | 插件更新后异常 | Plugins 页先关该插件验证，再看插件仓库 issue |
+| 外部调 `/v1/models` 被拒（401/403） | **网页登录 key 与网关 API key 是两把不同的 key**；先分清用的是哪把，必要时 `magpie gateway-key` 查看/轮换（见 A6） |
+| ima 报模型失效 / 1411 类错误 | cookie 字段不全，补全 3.4 列的字段名对应的值 |
 
 ## 9. 风险提示（如实说）
 
@@ -366,6 +457,10 @@ magpie plugin on <插件名>           # 重新开
 2. **调用 key**：`caller-keys.json` 管理给客户端的 key；
    Pi 侧把 key 放环境变量（`MAGPIE_API_KEY`），不写进分享文件。
    探活返回 401 = key 鉴权在工作（正常），200 = 没设 key。
+   **注意：网页登录 key 与网关 API key 是两把不同的 key。**
+   外部调用 `/v1/models` 被拒时，先分清自己用的是哪把——
+   网页登录用的那把不能当网关 API key 用；必要时用
+   `magpie gateway-key` 查看/轮换网关 key。
    设了 key 后 Pi 报 401：先查环境变量有没有传进 Pi 进程
    （定时器/cron 环境没有你交互 shell 的变量，要写进 unit/脚本）。
 3. **局域网/远程**：`settings.json` 的 `lan` 打开后局域网可达，
@@ -391,7 +486,26 @@ magpie plugin on <插件名>           # 重新开
 分享排障截图前先打码账号名与 key；`usage.jsonl`/`routing/`
 长期积累会变大，定期归档旧文件即可（先停 Magpie 再动）。
 
-## A8. 配置验收清单
+## A8. 备用入口：边缘函数反代（如 Gcore FastEdge）
+
+主隧道被墙/临时不通时，可以用边缘函数（如 Gcore FastEdge）做**反向代理**
+当备用入口，转发到主隧道地址。但它有明确边界：
+
+| 能做 | 不能做 |
+|---|---|
+| 短请求：拉模型列表、探活、看页面首屏 | chat 长请求、流式响应（SSE）——**会触发边缘函数执行超时** |
+
+所以它**只能是备用探活/应急入口，不能当主线路**。
+
+两个必须知道的点：
+
+1. **它转发到主隧道，主隧道死了它也死**——边缘函数不是独立服务器，
+   只是换了个入口地址，别指望它能顶替隧道存活。
+2. **不同域名浏览器 localStorage 不共享**——用备用域名打开时，
+   聊天记录、界面设置看起来是空的/不一样的，属正常现象，
+   不是数据丢了；换回原域名即可看到。
+
+## A9. 配置验收清单
 
 - [ ] 探活 3425 返回 200 或 401（000 = 没启动）
 - [ ] `/v1/models` 能看到免费模型，id 前缀与 provider 一致
