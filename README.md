@@ -142,9 +142,32 @@ timeout 600 pi -p --no-session "把 ./notes 里的文件按主题归类，清单
 - **声音合成**：Pi 独立执行多音色合成（自己看分配、合成、验证），58 秒 11 段全成功，输出 38.8 秒音频
 - **README 起草**：本 README 的扩写提纲由 Pi（Magpie 免费档）30 秒起草，强模型审核定稿
 
+### 路由组实测（2026-12-26）
+
+Pi 默认走路由组（如 `group/never-stuck`）而不是单模型，组内按实测速度排序、
+前一个限流/超时自动故障转移到下一个。网关短提示 PONG 实测：
+
+| 通道 | 耗时 | 备注 |
+|---|---|---|
+| Numes | 2.0s | 最快 |
+| freepi | 2.5s | |
+| WorkBuddy | 2.6s | |
+| InferDex Glimmer | 3.3s | |
+| InferDex Eco | 4.0s | |
+| ima DeepSeek | 4.8s | |
+| 100milionseek | 5.0s | |
+| ima Hy4 | 5.6s | |
+| ima GLM | 58s 空返回 | 别放前排 |
+| Zen / OpenRouter | 429 | 排最后兜底 |
+
+2026-12-26 实测，速度与免费额度会变，**不是永久排名**；照 MAGPIE.md 第 5.1 节的方法自己测一遍再定顺序。
+
 ## 手机远程访问与保活（可选）
 
 想在手机上看 Pi/Magpie 页面，或让服务掉线自动恢复，看 [TUNNEL.md](TUNNEL.md)：先回答几个问题选方案（默认 opentunnel，免域名、免账号；有域名可选 Cloudflare 固定地址，见 [CLOUDFLARE-PI.md](CLOUDFLARE-PI.md)），再按清单逐步操作。保活是零词元本地脚本：定时探活、掉线重启、连续失败才告警，不烧模型额度。暴露到公网前必须先设强密码鉴权，网关不要裸奔。
+
+备用入口：可以用边缘函数（如 Gcore FastEdge）反向代理到主隧道做些短请求探活，
+但 chat 长请求/流式会执行超时，不能当主线路，详见 MAGPIE.md A8 节。
 
 ## FAQ
 
@@ -190,7 +213,18 @@ timeout 600 pi -p --no-session "把 ./notes 里的文件按主题归类，清单
 | `CLOUDFLARE-PI.md` | 可选：Cloudflare 域名绑定清单 |
 | `examples/` | 配置模板（密钥全占位） |
 | `scripts/` | 冒烟测试、保活脚本 |
+| `LICENSE` | MIT 许可证（版权人 jangviktor-web，2026） |
 
 ## 版本
 
-当前版本 v0.0.1。更新说明见 [Releases](https://github.com/jangviktor-web/pi-magpie-workshop/releases)。
+当前版本 v0.1.0（2026-12-27）。更新说明见 [Releases](https://github.com/jangviktor-web/pi-magpie-workshop/releases)。
+
+本次更新要点：
+
+- 新增 ima（腾讯 ima 免费模型）与 freepi 社区插件接入说明，含复用已有登录态与 ima cookie 字段不全（模型失效 / 1411 类错误）的排障坑
+- 新增 Pi 共享技能目录说明：skills 目录可指向主 agent 技能目录，凭据放本机配置文件（600）不进仓库
+- 新增路由组（如 `group/never-stuck`）实测表与自测方法：按实测速度排序自动故障转移
+- 提醒模型命名空间会变：改配置前先 `magpie models` 核对 id，不写死旧 id
+- 分清网页登录 key 与网关 API key（`magpie gateway-key` 查看/轮换）
+- 新增 FastEdge 类边缘函数备用反代说明（只适合短请求，不能当主线路）
+- 新增 LICENSE（MIT，版权人 jangviktor-web，2026）
