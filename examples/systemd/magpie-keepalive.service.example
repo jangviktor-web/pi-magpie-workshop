@@ -1,0 +1,8 @@
+[Unit]
+Description=Probe local Magpie ports + keepalive timer, silent self-heal (zero-token)
+After=network-online.target
+
+[Service]
+Type=oneshot
+# %h = 你的 home（持久层）。脚本与日志放持久目录，机器重置后还能找回
+ExecStart=/bin/bash %h/scripts/probe-ensure.sh
