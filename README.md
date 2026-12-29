@@ -87,6 +87,7 @@ timeout 300 pi -p --no-session "你的粗活任务：写明输入、输出格式
 | 3 | [MAGPIE.md](MAGPIE.md) | Magpie 安装 → 插件 → 登录免费账号 → 选模型 → 接 Pi → 保活 → 排障；附录含配置字段、插件配置、模型路由组、额度、鉴权、日志详解 | 网关配置与排障 |
 | 4 | [TUNNEL.md](TUNNEL.md) | 开隧道 + 保活：先问答选方案，再按清单逐步引导 | 想用手机远程访问 |
 | 5 | [CLOUDFLARE-PI.md](CLOUDFLARE-PI.md) | 可选：Cloudflare 域名绑定逐步清单，每阶段有验证与停顿点 | 有域名、要固定地址 |
+| 6 | [PROBE.md](PROBE.md) | 探针与保活大白话版：守夜人怎么判活、怎么自动修、重置后怎么恢复、外部监控的坑 | 服务要 7×24 跑、不想半夜被叫醒 |
 
 配置模板在 `examples/`（Pi 的 models/settings、Magpie 的 settings/providers/plugins、cloudflared、Worker 反代、systemd 保活单元），密钥全是环境变量占位，可直接复制改。脚本在 `scripts/`（冒烟测试、保活自修）。
 
@@ -164,7 +165,7 @@ Pi 默认走路由组（如 `group/never-stuck`）而不是单模型，组内按
 
 ## 手机远程访问与保活（可选）
 
-想在手机上看 Pi/Magpie 页面，或让服务掉线自动恢复，看 [TUNNEL.md](TUNNEL.md)：先回答几个问题选方案（默认 opentunnel，免域名、免账号；有域名可选 Cloudflare 固定地址，见 [CLOUDFLARE-PI.md](CLOUDFLARE-PI.md)），再按清单逐步操作。保活是零词元本地脚本：定时探活、掉线重启、连续失败才告警，不烧模型额度。暴露到公网前必须先设强密码鉴权，网关不要裸奔。
+想在手机上看 Pi/Magpie 页面，或让服务掉线自动恢复，看 [TUNNEL.md](TUNNEL.md)：先回答几个问题选方案（默认 opentunnel，免域名、免账号；有域名可选 Cloudflare 固定地址，见 [CLOUDFLARE-PI.md](CLOUDFLARE-PI.md)），再按清单逐步操作。保活就像给家里派了个**守夜人（探针）**：守夜人每隔 15 秒~1 分钟就敲敲门，看灯亮不亮；灯灭了他自己去点，点不着才叫你。这全是本地脚本干，**不烧任何模型词元**。它怎么判“活”“死”、自动修的顺序、重置后怎么恢复，还有外面那个免费打卡员（UptimeRobot）的坑，都在 [PROBE.md](PROBE.md) 里，小学生都能看懂。暴露到公网前必须先设强密码鉴权，网关不要裸奔。
 
 备用入口：可以用边缘函数（如 Gcore FastEdge）反向代理到主隧道做些短请求探活，
 但 chat 长请求/流式会执行超时，不能当主线路，详见 MAGPIE.md A8 节。
@@ -210,17 +211,21 @@ Pi 默认走路由组（如 `group/never-stuck`）而不是单模型，组内按
 | `SKILL.md` | 全流程技能文件（给 agent 装） |
 | `MAGPIE.md` | Magpie 网关安装配置插件额度鉴权日志详解 |
 | `TUNNEL.md` | 隧道选型问答 + 保活自修 |
+| `PROBE.md` | 守夜人怎么守门：探针怎么判活、怎么自动修、重置后怎么恢复，外部监控 UptimeRobot 免费版的坑（小学生都能看懂） |
 | `CLOUDFLARE-PI.md` | 可选：Cloudflare 域名绑定清单 |
 | `examples/` | 配置模板（密钥全占位） |
 | `scripts/` | 冒烟测试、保活脚本 |
+| `CHANGELOG.md` | 变更日志：每版加了什么、为什么、你要做什么（大白话） |
 | `LICENSE` | MIT 许可证（版权人 jangviktor-web，2026） |
 
 ## 版本
 
-当前版本 v0.1.0（2026-12-27）。更新说明见 [Releases](https://github.com/jangviktor-web/pi-magpie-workshop/releases)。
+当前版本 v0.1.1（2026-12-29）。更新说明见 [Releases](https://github.com/jangviktor-web/pi-magpie-workshop/releases)。
 
 本次更新要点：
 
+- 新增 PROBE.md（小学生大白话版）：本地守夜人（探针）每 15 秒~1 分钟敲门，401/200/307 都算活、000 才算死；状态码判读表（大白话版）；自愈顺序：探本地 → 拉服务 → 查闹钟 timer 丢没丢 → 丢了先重装闹钟再拉服务 → 探外网 your-domain.example → route_conflict 冲突退避等下一轮、别硬重启；重置恢复清单（房子被清空重装但仓库 home 还在）；外部监控 UptimeRobot 免费版的坑：最小间隔 5 分钟、不能自定义期望状态码、401 入口会被误报 Down、监控 200/307 的同隧道入口间接覆盖、告警靠邮箱；静默自修，修不好才报人（连续 3 轮失败才告警）。
+- 新增 scripts/probe-ensure.sh.example 与 examples/systemd/magpie-keepalive.{service,timer}.example：flock 防并发、401/200 判活、timer 丢失自动重装、连续 3 轮失败才告警、日志防膨胀
 - 新增 ima（腾讯 ima 免费模型）与 freepi 社区插件接入说明，含复用已有登录态与 ima cookie 字段不全（模型失效 / 1411 类错误）的排障坑
 - 新增 Pi 共享技能目录说明：skills 目录可指向主 agent 技能目录，凭据放本机配置文件（600）不进仓库
 - 新增路由组（如 `group/never-stuck`）实测表与自测方法：按实测速度排序自动故障转移
