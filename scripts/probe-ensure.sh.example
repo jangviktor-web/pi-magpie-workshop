@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# probe-ensure.sh — 探针 + 自愈（脱敏模板）
+# 用法：改配置区 -> cp 去掉 .example -> chmod +x -> 手动跑一遍 -> 交给 systemd timer（见 examples/systemd/magpie-keepalive.timer.example）
+# 零词元：只探本地端口与 timer 状态，不调用任何模型。凭据一律不写进本文件。
+set -u
+
+# ===== 配置区（改这里）=====
+WEB_PORT=3426                                  # Magpie 网页口：401 即活（要鉴权）
+GW_PORT=3425                                   # Magpie 网关口：200/401 即活
+SERVICE_CMD=YOUR_START_COMMAND                 # 服务死了执行的启动命令（写绝对路径）
+TIMER_NAME=magpie-keepalive.timer              # 要盯的 systemd user timer
+INSTALL_CMD="bash $HOME/scripts/install-keepalive.sh"   # timer 丢了重装用的幂等安装脚本
+LOG_FILE="${LOG_FILE:-$HOME/logs/probe-ensure.log}"
+STATE_DIR="${STATE_DIR:-$HOME/.local/state/probe-ensure}"
+# ===== 配置区结束 =====
+
+mkdir -p "$(dirname "$LOG_FILE")" "$STATE_DIR"
+exec 9>"$STATE_DIR/lock"
+flock -n 9 || exit 0        # 上一轮还在跑就退出，防打架
+
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG_FILE"; }
+
+probe() { # $1=url -> 输出 http_code（000=连不上/超时）
+  curl -s -o /dev/null -m 8 -w '%{http_code}' "$1" 2>/dev/null || echo 000
+}
+
+# 判活：200/307/401 都算活（401 是鉴权在，不是故障）
+alive() { case "$1" in 200|307|401) return 0;; *) return 1;; esac; }
+
+fails_file="$STATE_DIR/fail_count"
+fails=$(cat "$fails_file" 2>/dev/null || echo 0)
+problems=""
+
+# 1) 探本地两个口
+web_code=$(probe "http://127.0.0.1:$WEB_PORT/")
+gw_code=$(probe "http://127.0.0.1:$GW_PORT/")
+log "probe web=$web_code gw=$gw_code"
+
+# 2) 两个都死才算服务没起；一个活着一个死只记日志（端口/鉴权配置问题，不是进程问题）
+if ! alive "$web_code" && ! alive "$gw_code"; then
+  log "DOWN service (web=$web_code gw=$gw_code) -> start"
+  nohup bash -c "$SERVICE_CMD" >>"$LOG_FILE" 2>&1 &
+  sleep 5
+  web_code=$(probe "http://127.0.0.1:$WEB_PORT/")
+  gw_code=$(probe "http://127.0.0.1:$GW_PORT/")
+  if alive "$web_code" || alive "$gw_code"; then
+    log "OK   service recovered (web=$web_code gw=$gw_code)"
+  else
+    problems="$problems service:still-down"
+    log "FAIL service still down after start (web=$web_code gw=$gw_code)"
+  fi
+fi
+
+# 3) 探 timer：系统重置会清掉 systemd unit 而 home 文件还在 —— 先重装 timer 再拉服务
+if ! systemctl --user is-active --quiet "$TIMER_NAME" 2>/dev/null; then
+  log "DOWN timer ($TIMER_NAME) -> reinstall"
+  if bash -c "$INSTALL_CMD" >>"$LOG_FILE" 2>&1; then
+    log "OK   timer reinstalled ($TIMER_NAME)"
+  else
+    problems="$problems timer:reinstall-failed"
+    log "FAIL timer reinstall failed ($TIMER_NAME)"
+  fi
+fi
+
+# 4) 失败计数与告警（静默自修：连续 3 轮失败才告警）
+if [ -n "$problems" ]; then
+  fails=$((fails + 1))
+  echo "$fails" >"$fails_file"
+  log "ROUND fail#$fails problems:$problems"
+  if [ "$fails" -ge 3 ] && [ -n "${ALERT_CMD:-}" ]; then
+    bash -c "$ALERT_CMD" _ "probe-ensure 连续 $fails 轮失败:$problems（日志 $LOG_FILE）" >>"$LOG_FILE" 2>&1 || true
+  fi
+else
+  [ "$fails" -ne 0 ] && log "ROUND recovered after $fails failed round(s)"
+  echo 0 >"$fails_file"
+fi
+
+# 日志防膨胀：超过 5MB 留尾部 2000 行
+if [ -f "$LOG_FILE" ] && [ "$(stat -c%s "$LOG_FILE" 2>/dev/null || echo 0)" -gt 5242880 ]; then
+  tail -n 2000 "$LOG_FILE" >"$LOG_FILE.tmp" && mv "$LOG_FILE.tmp" "$LOG_FILE"
+fi
+exit 0
